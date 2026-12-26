@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { formatOrderMessage, generateOrderId } from '@/lib/formatters';
+import { processOrderAndNotify } from '@/lib/telegram';
 
 export async function POST(request) {
   try {
@@ -23,8 +24,16 @@ export async function POST(request) {
       createdAt: new Date().toISOString(),
     };
 
-    const botApiUrl = process.env.BOT_API_URL || 'http://localhost:3001';
+    // On Vercel (or whenever BOT_TOKEN + ADMIN_CHAT_ID are configured), send directly via Telegram API
+    if (process.env.BOT_TOKEN && process.env.ADMIN_CHAT_ID) {
+      const result = await processOrderAndNotify(order);
+      if (result.delivered) {
+        return NextResponse.json(result);
+      }
+    }
 
+    // Fallback to local bot.js Express server if running
+    const botApiUrl = process.env.BOT_API_URL || 'http://localhost:3001';
     try {
       const response = await fetch(`${botApiUrl}/api/order`, {
         method: 'POST',
